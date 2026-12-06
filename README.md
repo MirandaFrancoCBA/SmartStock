@@ -14,7 +14,16 @@ The backend uses **Django + Django REST Framework**, runs on **PostgreSQL 16**, 
 
 The production deployment uses Render for the Angular static site, Django web service and managed PostgreSQL database. Demo accounts for the Admin, Staff and Viewer roles are provisioned from hosting-provider environment variables; passwords are never stored in the repository.
 
-## Portfolio highlights\n\n- Production deployment with Angular, Django REST Framework and PostgreSQL\n- JWT authentication with Admin / Staff / Viewer RBAC\n- Auditable IN / OUT inventory movements and low-stock analytics\n- Dockerized local environment and reproducible Render deployment\n- Backend and frontend CI with automated validation\n- Responsive V1.2 interface prepared for production verification\n\n## Visual tour
+## Portfolio highlights
+
+- Production deployment with Angular, Django REST Framework and PostgreSQL
+- JWT authentication with Admin / Staff / Viewer RBAC
+- Auditable IN / OUT inventory movements and low-stock analytics
+- Dockerized local environment and reproducible Render deployment
+- Backend and frontend CI with automated validation
+- Responsive V1.2 interface with MasseDev visual identity
+
+## Visual tour
 
 ### Dashboard
 Inventory value, low-stock alerts, highest-stock products and recent activity in one operational view.
@@ -45,7 +54,7 @@ The V1.2 shell adapts navigation and dashboard content for compact screens.
 
 ## Current status
 
-SmartStock has a stable **v1.0.0** production release and a completed **v1.1 UI/UX polish** deployed to production. Core backend and frontend flows, JWT authentication, RBAC, inventory operations, analytics, OpenAPI documentation, automated tests, CI and the public deployment are operational.
+SmartStock has a stable **v1.0.0** production release and a **v1.2 visual alignment** deployed and user-verified in October 2026. Core backend and frontend flows, JWT authentication, RBAC, inventory operations, analytics, OpenAPI documentation, automated tests, CI and the public deployment are operational.
 
 ## Tech stack
 
@@ -204,7 +213,7 @@ The Angular production environment points to the public HTTPS backend API, and t
 
 The public deployment has passed the main end-to-end path: Angular loads over HTTPS, users authenticate through JWT against the Django API, production data is stored in PostgreSQL, and role-aware application access is operational.
 
-Before tagging `v1.0.0`, the final release checks are:
+The original `v1.0.0` release checklist included:
 
 - verify a deliberately low-stock product appears in the dashboard alert report
 - verify direct refresh/navigation on Angular client-side routes through the static host
@@ -229,8 +238,14 @@ Production-ready portfolio release: authenticated inventory management, RBAC, an
 ### v1.1
 UI/UX polish: visual identity, navigation hierarchy, dashboard presentation, tables, forms, responsive behavior and user-facing states.
 
-### v2.0
-Candidate major features include supplier catalog import and assisted product/price normalization workflows.
+### v1.2
+MasseDev visual identity, semantic states, responsive refinements and production screenshots.
+
+### v1.3 (planned)
+Login visual refinement and maintenance review (#112).
+
+### v2.0 (planned)
+Commercial workflows: sales (#114), expenses (#115), collections (#116) and monthly cash-flow reporting (#117). Supplier catalog import (#99) and assisted normalization (#100) remain future candidates.
 
 ## Author
 
