@@ -10,7 +10,7 @@ class InventoryMovement(models.Model):
         ("OUT", "Salida"),
     )
 
-    product = models.ForeignKey(Product, on_delete=models.CASCADE)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
     movement_type = models.CharField(max_length=3, choices=MOVEMENT_TYPES)
     quantity = models.IntegerField()
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
