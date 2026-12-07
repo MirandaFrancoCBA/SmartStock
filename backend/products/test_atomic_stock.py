@@ -124,3 +124,26 @@ class LegacyInventoryAPITests(TestCase):
         self.product.refresh_from_db()
         self.assertEqual(self.product.stock, 10)
         self.assertFalse(InventoryMovement.objects.filter(product=self.product).exists())
+
+
+from django.contrib.admin import AdminSite
+from django.test import RequestFactory
+from inventory.admin import InventoryMovementAdmin
+from products.admin import ProductAdmin
+
+
+class InventoryAdminRestrictionTests(TestCase):
+    def test_even_superuser_cannot_mutate_legacy_movements(self):
+        request = RequestFactory().get("/admin/")
+        request.user = User.objects.create_superuser(username="inventory-admin")
+        model_admin = InventoryMovementAdmin(InventoryMovement, AdminSite())
+        self.assertFalse(model_admin.has_add_permission(request))
+        self.assertFalse(model_admin.has_change_permission(request))
+        self.assertFalse(model_admin.has_delete_permission(request))
+        self.assertTrue(model_admin.has_view_permission(request))
+
+    def test_product_stock_is_readonly(self):
+        request = RequestFactory().get("/admin/")
+        request.user = User.objects.create_superuser(username="product-admin")
+        model_admin = ProductAdmin(Product, AdminSite())
+        self.assertIn("stock", model_admin.get_readonly_fields(request))
