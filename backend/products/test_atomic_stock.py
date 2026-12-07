@@ -88,3 +88,39 @@ class ConcurrentStockAdjustmentTests(TransactionTestCase):
                 "movement_type", "quantity"
             )), [("OUT", 7)]
         )
+
+
+from django.contrib.auth.models import Group, User
+from rest_framework.test import APIClient
+from inventory.models import InventoryMovement
+
+
+class LegacyInventoryAPITests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user(username="legacy-test")
+        user.groups.add(Group.objects.get_or_create(name="Staff")[0])
+        self.client = APIClient()
+        self.client.force_authenticate(user)
+        self.product = Product.objects.create(
+            name="Legacy product", sku="LEGACY-ATOMIC",
+            category=Category.objects.create(name="Legacy"),
+            price="10.00", stock=10,
+        )
+
+    def test_legacy_exit_updates_stock_once(self):
+        response = self.client.post("/api/inventory-movements/", {
+            "product": self.product.pk, "movement_type": "OUT", "quantity": 7,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 3)
+        self.assertEqual(InventoryMovement.objects.filter(product=self.product).count(), 1)
+
+    def test_legacy_overdraw_preserves_stock(self):
+        response = self.client.post("/api/inventory-movements/", {
+            "product": self.product.pk, "movement_type": "OUT", "quantity": 11,
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 10)
+        self.assertFalse(InventoryMovement.objects.filter(product=self.product).exists())
