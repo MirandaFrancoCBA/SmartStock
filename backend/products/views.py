@@ -2,6 +2,7 @@ from rest_framework import viewsets
 from rest_framework.exceptions import ValidationError as APIValidationError
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from services.inventory_service import adjust_product_stock
 from django.db.models import Sum, F, Count
 from inventory import models as inventory_models
@@ -19,7 +20,17 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 
-class CategoryViewSet(viewsets.ModelViewSet):
+class ProtectedDeleteMixin:
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise APIValidationError({
+                "detail": "No se puede eliminar este registro porque tiene datos asociados."
+            })
+
+
+class CategoryViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     queryset = Category.objects.all().order_by('name', 'id')
     serializer_class = CategorySerializer
     permission_classes = [ProductPermission]
@@ -35,7 +46,7 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = StockMovementSerializer
 
 
-class ProductViewSet(viewsets.ModelViewSet):
+class ProductViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
     permission_classes = [ProductPermission]
