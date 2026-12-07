@@ -17,28 +17,17 @@ services:
       - key: DJANGO_CSRF_TRUSTED_ORIGINS
         sync: false
       - key: PGDATABASE
-        fromDatabase:
-          name: smartstock-db
-          property: database
+        sync: false
       - key: PGUSER
-        fromDatabase:
-          name: smartstock-db
-          property: user
+        sync: false
       - key: PGPASSWORD
-        fromDatabase:
-          name: smartstock-db
-          property: password
+        sync: false
       - key: PGHOST
-        fromDatabase:
-          name: smartstock-db
-          property: host
+        sync: false
       - key: PGPORT
-        fromDatabase:
-          name: smartstock-db
-          property: port
+        sync: false
 
-databases:
-  - name: smartstock-db
-    plan: free
-    databaseName: smartstock
-    user: smartstock_user
+      - key: PGSSLMODE
+        sync: false
+      - key: PGCHANNELBINDING
+        sync: false
