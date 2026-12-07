@@ -1,5 +1,7 @@
 from django.db.models import Sum, F
-from products.models import Product
+from products.models import Product, StockMovement
+from django.db import transaction
+from django.core.exceptions import ValidationError
 import logging
 
 
@@ -76,3 +78,22 @@ def get_top_products(limit=5):
 
 
 logger = logging.getLogger("smartstock")
+
+@transaction.atomic
+def adjust_product_stock(product_id, amount, user, notes="Ajuste manual"):
+    """Apply a signed integer delta and record the actual movement atomically."""
+    if type(amount) is not int or amount == 0:
+        raise ValidationError("El ajuste debe ser un entero distinto de cero.")
+    product = Product.objects.select_for_update().get(pk=product_id)
+    new_stock = product.stock + amount
+    if new_stock < 0:
+        raise ValidationError("Stock insuficiente.")
+    if new_stock > 2147483647:
+        raise ValidationError("El stock supera el máximo permitido.")
+    product.stock = new_stock
+    product.save(update_fields=["stock"])
+    StockMovement.objects.create(
+        product=product, user=user, quantity=abs(amount),
+        movement_type="IN" if amount > 0 else "OUT", notes=notes,
+    )
+    return product
