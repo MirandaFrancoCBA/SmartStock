@@ -1,4 +1,8 @@
 from rest_framework import viewsets
+from rest_framework.exceptions import ValidationError as APIValidationError
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from services.inventory_service import adjust_product_stock
 from django.db.models import Sum, F, Count
 from inventory import models as inventory_models
 from .models import Category, Supplier, Product, StockMovement
@@ -59,8 +63,12 @@ class ProductViewSet(viewsets.ModelViewSet):
     
         return queryset.order_by('name')
     
+    @transaction.atomic
     def perform_update(self, serializer):
-        instance = self.get_object()
+        instance = Product.objects.select_for_update().get(pk=serializer.instance.pk)
+        serializer.instance = instance
+        if serializer.validated_data.get('stock', instance.stock) < 0:
+            raise APIValidationError({'stock': 'El stock no puede ser negativo.'})
         old_stock = instance.stock
         
         product = serializer.save()
@@ -79,20 +87,14 @@ class ProductViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def adjust_stock(self, request, pk=None):
         product = self.get_object()
-        amount = request.data.get('amount', 0)
+        amount = request.data.get('amount')
         notes = request.data.get('notes', 'Ajuste manual')
-        
-        product.stock += int(amount)
-        if product.stock < 0: product.stock = 0 
-        product.save()
-        
-        StockMovement.objects.create(
-            product=product,
-            user=request.user,
-            quantity=abs(amount),
-            movement_type='IN' if amount > 0 else 'OUT',
-            notes=notes
-        )
+        if notes is not None and not isinstance(notes, str):
+            raise APIValidationError({'notes': 'Debe ser texto.'})
+        try:
+            product = adjust_product_stock(product.pk, amount, request.user, notes)
+        except ValidationError as exc:
+            raise APIValidationError({'amount': exc.messages})
         return Response({'status': 'stock updated', 'new_stock': product.stock})
     
     @action(detail=False, methods=['get'])
