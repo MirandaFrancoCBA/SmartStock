@@ -167,3 +167,45 @@ class InventoryAdminRestrictionTests(TestCase):
         self.assertTrue(InventoryMovement.objects.filter(pk=movement.pk).exists())
         product.refresh_from_db()
         self.assertEqual(product.stock, 8)
+
+
+class ProtectedHistoryTests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user(username="protected-admin")
+        user.groups.add(Group.objects.get_or_create(name="Admin")[0])
+        self.client = APIClient()
+        self.client.force_authenticate(user)
+        self.category = Category.objects.create(name="Protected")
+        self.product = Product.objects.create(
+            name="Protected product", sku="PROTECTED-1",
+            category=self.category, price="10.00", stock=10,
+        )
+
+    def test_product_with_stock_history_cannot_be_deleted(self):
+        adjust_product_stock(self.product.pk, -2, None)
+        response = self.client.delete(f"/api/products/{self.product.pk}/")
+        self.assertEqual(response.status_code, 400)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 8)
+        self.assertEqual(StockMovement.objects.filter(product=self.product).count(), 1)
+
+    def test_product_with_legacy_history_cannot_be_deleted(self):
+        InventoryMovement.objects.create(
+            product=self.product, movement_type="OUT", quantity=2,
+        )
+        response = self.client.delete(f"/api/products/{self.product.pk}/")
+        self.assertEqual(response.status_code, 400)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 8)
+        self.assertEqual(InventoryMovement.objects.filter(product=self.product).count(), 1)
+
+    def test_category_with_products_cannot_be_deleted(self):
+        response = self.client.delete(f"/api/categories/{self.category.pk}/")
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(Category.objects.filter(pk=self.category.pk).exists())
+        self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())
+
+    def test_product_without_history_can_be_deleted(self):
+        response = self.client.delete(f"/api/products/{self.product.pk}/")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Product.objects.filter(pk=self.product.pk).exists())
