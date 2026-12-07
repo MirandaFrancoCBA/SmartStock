@@ -48,3 +48,43 @@ class AtomicStockAdjustmentTests(TestCase):
         self.product.refresh_from_db()
         self.assertEqual(self.product.stock, 10)
         self.assertFalse(StockMovement.objects.filter(product=self.product).exists())
+
+
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest import skipUnless
+from django.db import connection, close_old_connections
+from django.test import TransactionTestCase
+
+
+@skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL row locking")
+class ConcurrentStockAdjustmentTests(TransactionTestCase):
+    def test_two_competing_exits_cannot_overdraw(self):
+        category = Category.objects.create(name="Concurrency")
+        product = Product.objects.create(
+            name="Concurrent product", sku="CONCURRENT-1",
+            category=category, price="10.00", stock=10,
+        )
+        barrier = Barrier(2, timeout=10)
+
+        def withdraw():
+            close_old_connections()
+            try:
+                barrier.wait()
+                adjust_product_stock(product.pk, -7, None)
+                return "success"
+            except ValidationError:
+                return "rejected"
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: withdraw(), range(2)))
+        self.assertCountEqual(results, ["success", "rejected"])
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 3)
+        self.assertEqual(
+            list(StockMovement.objects.filter(product=product).values_list(
+                "movement_type", "quantity"
+            )), [("OUT", 7)]
+        )
