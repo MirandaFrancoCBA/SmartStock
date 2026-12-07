@@ -8,7 +8,7 @@ class InventoryPermission(BasePermission):
 
     Viewer → read only
     Staff → create movements
-    Admin → full access
+    Admin → read and create; historical movements are immutable
     """
 
     def has_permission(self, request, view):
@@ -27,8 +27,5 @@ class InventoryPermission(BasePermission):
             return user.groups.filter(
                 name__in=["Admin", "Staff"]
             ).exists()
-
-        if request.method == "DELETE":
-            return user.groups.filter(name="Admin").exists()
 
         return False
