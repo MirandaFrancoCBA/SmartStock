@@ -147,3 +147,23 @@ class InventoryAdminRestrictionTests(TestCase):
         request.user = User.objects.create_superuser(username="product-admin")
         model_admin = ProductAdmin(Product, AdminSite())
         self.assertIn("stock", model_admin.get_readonly_fields(request))
+
+
+    def test_admin_cannot_delete_legacy_movement_via_api(self):
+        user = User.objects.create_user(username="history-admin")
+        user.groups.add(Group.objects.get_or_create(name="Admin")[0])
+        product = Product.objects.create(
+            name="History product", sku="HISTORY-LOCK",
+            category=Category.objects.create(name="History"),
+            price="10.00", stock=10,
+        )
+        movement = InventoryMovement.objects.create(
+            product=product, movement_type="OUT", quantity=2, user=user,
+        )
+        client = APIClient()
+        client.force_authenticate(user)
+        response = client.delete(f"/api/inventory-movements/{movement.pk}/")
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(InventoryMovement.objects.filter(pk=movement.pk).exists())
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 8)
