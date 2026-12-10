@@ -69,7 +69,8 @@ export class ProductFormComponent implements OnInit {
   }
   onSubmit() {
     if (this.productForm.invalid || this.loadingCatalog()) { this.productForm.markAllAsTouched(); return; }
-    this.saveError.set(null); const productData = this.productForm.getRawValue();
+    this.saveError.set(null); const productData: Partial<Product> = this.productForm.getRawValue() as Partial<Product>;
+    if (this.data) delete productData.stock;
     const obs = this.data ? this.productService.updateProduct(this.data.id!, productData as Partial<Product>) : this.productService.createProduct(productData as Partial<Product>);
     obs.subscribe({ next: () => this.dialogRef.close(true), error: () => this.saveError.set('No se pudo guardar el producto. Revisá los datos e intentá nuevamente.') });
   }
