@@ -78,23 +78,12 @@ class ProductViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer):
         instance = Product.objects.select_for_update().get(pk=serializer.instance.pk)
         serializer.instance = instance
-        if serializer.validated_data.get('stock', instance.stock) < 0:
-            raise APIValidationError({'stock': 'El stock no puede ser negativo.'})
-        old_stock = instance.stock
-        
-        product = serializer.save()
-        new_stock = product.stock
+        if 'stock' in serializer.validated_data:
+            if serializer.validated_data['stock'] != instance.stock:
+                raise APIValidationError({'stock': 'Modificá el stock mediante un movimiento de inventario.'})
+            serializer.validated_data.pop('stock')
+        serializer.save()
 
-        if old_stock != new_stock:
-            diff = new_stock - old_stock
-            StockMovement.objects.create(
-                product=product,
-                user=self.request.user,
-                quantity=abs(diff),
-                movement_type='IN' if diff > 0 else 'OUT',
-                notes="Cambio manual en edición de producto"
-            )
-    
     @action(detail=True, methods=['post'])
     def adjust_stock(self, request, pk=None):
         product = self.get_object()
