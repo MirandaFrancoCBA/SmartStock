@@ -16,6 +16,7 @@ class SupplierSerializer(serializers.ModelSerializer):
 
 class ProductSerializer(serializers.ModelSerializer):
 
+    stock = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
     category_name = serializers.ReadOnlyField(source="category.name")
     supplier_name = serializers.ReadOnlyField(source="supplier.name")
     is_low_stock = serializers.ReadOnlyField()

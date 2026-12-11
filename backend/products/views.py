@@ -1,4 +1,9 @@
 from rest_framework import viewsets
+from rest_framework.exceptions import ValidationError as APIValidationError
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models.deletion import ProtectedError
+from services.inventory_service import adjust_product_stock
 from django.db.models import Sum, F, Count
 from inventory import models as inventory_models
 from .models import Category, Supplier, Product, StockMovement
@@ -15,7 +20,17 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 
-class CategoryViewSet(viewsets.ModelViewSet):
+class ProtectedDeleteMixin:
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise APIValidationError({
+                "detail": "No se puede eliminar este registro porque tiene datos asociados."
+            })
+
+
+class CategoryViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     queryset = Category.objects.all().order_by('name', 'id')
     serializer_class = CategorySerializer
     permission_classes = [ProductPermission]
@@ -31,7 +46,7 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = StockMovementSerializer
 
 
-class ProductViewSet(viewsets.ModelViewSet):
+class ProductViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
     permission_classes = [ProductPermission]
@@ -59,40 +74,27 @@ class ProductViewSet(viewsets.ModelViewSet):
     
         return queryset.order_by('name')
     
+    @transaction.atomic
     def perform_update(self, serializer):
-        instance = self.get_object()
-        old_stock = instance.stock
-        
-        product = serializer.save()
-        new_stock = product.stock
+        instance = Product.objects.select_for_update().get(pk=serializer.instance.pk)
+        serializer.instance = instance
+        if 'stock' in serializer.validated_data:
+            if serializer.validated_data['stock'] != instance.stock:
+                raise APIValidationError({'stock': 'Modificá el stock mediante un movimiento de inventario.'})
+            serializer.validated_data.pop('stock')
+        serializer.save()
 
-        if old_stock != new_stock:
-            diff = new_stock - old_stock
-            StockMovement.objects.create(
-                product=product,
-                user=self.request.user,
-                quantity=abs(diff),
-                movement_type='IN' if diff > 0 else 'OUT',
-                notes="Cambio manual en edición de producto"
-            )
-    
     @action(detail=True, methods=['post'])
     def adjust_stock(self, request, pk=None):
         product = self.get_object()
-        amount = request.data.get('amount', 0)
+        amount = request.data.get('amount')
         notes = request.data.get('notes', 'Ajuste manual')
-        
-        product.stock += int(amount)
-        if product.stock < 0: product.stock = 0 
-        product.save()
-        
-        StockMovement.objects.create(
-            product=product,
-            user=request.user,
-            quantity=abs(amount),
-            movement_type='IN' if amount > 0 else 'OUT',
-            notes=notes
-        )
+        if notes is not None and not isinstance(notes, str):
+            raise APIValidationError({'notes': 'Debe ser texto.'})
+        try:
+            product = adjust_product_stock(product.pk, amount, request.user, notes)
+        except ValidationError as exc:
+            raise APIValidationError({'amount': exc.messages})
         return Response({'status': 'stock updated', 'new_stock': product.stock})
     
     @action(detail=False, methods=['get'])

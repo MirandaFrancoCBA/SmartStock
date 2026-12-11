@@ -64,7 +64,7 @@ def test_staff_can_create_but_cannot_delete_movement(api_client, user, product):
 
 
 @pytest.mark.django_db
-def test_admin_can_delete_movement(api_client, user, product):
+def test_admin_cannot_delete_movement(api_client, user, product):
     add_role(user, "Admin")
     movement = InventoryMovement.objects.create(
         product=product,
@@ -78,7 +78,8 @@ def test_admin_can_delete_movement(api_client, user, product):
         f"/api/inventory-movements/{movement.id}/"
     )
 
-    assert response.status_code == 204
+    assert response.status_code == 403
+    assert InventoryMovement.objects.filter(pk=movement.pk).exists()
 
 
 @pytest.mark.django_db

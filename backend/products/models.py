@@ -22,7 +22,7 @@ class Supplier(models.Model):
 class Product(models.Model):
     name = models.CharField(max_length=150)
     sku = models.CharField(max_length=50, unique=True)
-    category = models.ForeignKey(Category, on_delete=models.CASCADE)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT)
     supplier = models.ForeignKey(Supplier, on_delete=models.SET_NULL, null=True)
     price = models.DecimalField(max_digits=10, decimal_places=2)
     stock = models.IntegerField(default=0)
@@ -53,7 +53,7 @@ class StockMovement(models.Model):
         ('OUT', 'Salida'),
     )
 
-    product = models.ForeignKey('Product', on_delete=models.CASCADE, related_name='movements')
+    product = models.ForeignKey('Product', on_delete=models.PROTECT, related_name='movements')
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
     quantity = models.IntegerField()
     movement_type = models.CharField(max_length=3, choices=TYPES)
