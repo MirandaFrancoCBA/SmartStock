@@ -53,7 +53,7 @@ class AtomicStockAdjustmentTests(TestCase):
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest import skipUnless
-from django.db import connection, close_old_connections
+from django.db import connection, close_old_connections, connections
 from django.test import TransactionTestCase
 
 
@@ -76,7 +76,7 @@ class ConcurrentStockAdjustmentTests(TransactionTestCase):
             except ValidationError:
                 return "rejected"
             finally:
-                close_old_connections()
+                connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: withdraw(), range(2)))
