@@ -79,9 +79,10 @@ def get_top_products(limit=5):
 
 logger = logging.getLogger("smartstock")
 
-@transaction.atomic
-def adjust_product_stock(product_id, amount, user, notes="Ajuste manual"):
-    """Apply a signed integer delta and record the actual movement atomically."""
+def lock_and_validate_stock_delta(product_id, amount):
+    """Return locked product and resulting balance inside a caller-owned transaction."""
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError("Stock validation requires an active transaction.")
     if type(amount) is not int or amount == 0:
         raise ValidationError("El ajuste debe ser un entero distinto de cero.")
     product = Product.objects.select_for_update().get(pk=product_id)
@@ -90,6 +91,13 @@ def adjust_product_stock(product_id, amount, user, notes="Ajuste manual"):
         raise ValidationError("Stock insuficiente.")
     if new_stock > 2147483647:
         raise ValidationError("El stock supera el máximo permitido.")
+    return product, new_stock
+
+
+@transaction.atomic
+def adjust_product_stock(product_id, amount, user, notes="Ajuste manual"):
+    """Apply a signed integer delta and record the actual movement atomically."""
+    product, new_stock = lock_and_validate_stock_delta(product_id, amount)
     product.stock = new_stock
     product.save(update_fields=["stock"])
     StockMovement.objects.create(
