@@ -209,3 +209,30 @@ class ProtectedHistoryTests(TestCase):
         response = self.client.delete(f"/api/products/{self.product.pk}/")
         self.assertEqual(response.status_code, 204)
         self.assertFalse(Product.objects.filter(pk=self.product.pk).exists())
+
+
+    def test_stale_stock_update_is_rejected(self):
+        adjust_product_stock(self.product.pk, -2, None)
+        response = self.client.patch(f"/api/products/{self.product.pk}/",
+                                     {"price": "12.00", "stock": 10}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 8)
+        self.assertEqual(str(self.product.price), "10.00")
+        self.assertEqual(StockMovement.objects.filter(product=self.product).count(), 1)
+
+    def test_commercial_edit_preserves_stock(self):
+        adjust_product_stock(self.product.pk, -2, None)
+        response = self.client.patch(f"/api/products/{self.product.pk}/",
+                                     {"price": "12.00"}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 8)
+        self.assertEqual(str(self.product.price), "12.00")
+        self.assertEqual(StockMovement.objects.filter(product=self.product).count(), 1)
+
+    def test_unchanged_stock_is_accepted_for_older_clients(self):
+        response = self.client.patch(f"/api/products/{self.product.pk}/",
+                                     {"stock": 10, "price": "12.00"}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(StockMovement.objects.filter(product=self.product).exists())
