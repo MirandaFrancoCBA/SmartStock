@@ -205,7 +205,7 @@ export class CatalogManagementComponent implements OnInit {
   }
   removeCategory(category: Category) {
     if (!this.canDelete() || !confirm(`¿Eliminar la categoría "${category.name}"?`)) return;
-    this.productService.deleteCategory(category.id).subscribe({ next: () => this.reload(), error: () => this.error.set('No se pudo eliminar la categoría. Puede estar siendo usada por productos.') });
+    this.productService.deleteCategory(category.id).subscribe({ next: () => this.reload(), error: (err) => this.error.set(typeof err?.error?.detail === 'string' ? err.error.detail : 'No se pudo eliminar la categoría. Puede estar siendo usada por productos.') });
   }
   editSupplier(supplier: Supplier) { this.editingSupplierId = supplier.id; this.supplierName = supplier.name; this.supplierEmail = supplier.email ?? ''; this.supplierPhone = supplier.phone ?? ''; }
   resetSupplierForm() { this.editingSupplierId = null; this.supplierName = ''; this.supplierEmail = ''; this.supplierPhone = ''; }
