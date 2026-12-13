@@ -17,4 +17,4 @@ def update_product_stock(sender, instance, created, **kwargs):
     elif instance.movement_type == "OUT":
         product.stock -= instance.quantity
 
-    product.save()
+    product.save(update_fields=["stock"])

@@ -236,3 +236,42 @@ class ProtectedHistoryTests(TestCase):
                                      {"stock": 10, "price": "12.00"}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
         self.assertFalse(StockMovement.objects.filter(product=self.product).exists())
+
+
+class SharedInventoryServiceTests(TestCase):
+    def setUp(self):
+        self.product = Product.objects.create(
+            name="Shared inventory", sku="SHARED-1",
+            category=Category.objects.create(name="Shared"),
+            price="10.00", stock=10,
+        )
+
+    def test_mixed_writers_apply_each_delta_once(self):
+        from services.inventory_service import create_legacy_movement
+        create_legacy_movement(self.product.pk, "OUT", 4, None)
+        adjust_product_stock(self.product.pk, 2, None)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 8)
+        self.assertEqual(InventoryMovement.objects.filter(product=self.product).count(), 1)
+        self.assertEqual(StockMovement.objects.filter(product=self.product).count(), 1)
+
+    def test_outer_transaction_rolls_back_both_writers(self):
+        from django.db import transaction
+        from services.inventory_service import create_legacy_movement
+        with self.assertRaises(ValidationError):
+            with transaction.atomic():
+                create_legacy_movement(self.product.pk, "OUT", 4, None)
+                adjust_product_stock(self.product.pk, -7, None)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 10)
+        self.assertFalse(InventoryMovement.objects.filter(product=self.product).exists())
+        self.assertFalse(StockMovement.objects.filter(product=self.product).exists())
+
+    def test_invalid_legacy_service_arguments(self):
+        from services.inventory_service import create_legacy_movement
+        for kind, quantity in (("BAD", 1), ("IN", 0), ("OUT", -1), ("IN", True)):
+            with self.subTest(kind=kind, quantity=quantity), self.assertRaises(ValidationError):
+                create_legacy_movement(self.product.pk, kind, quantity, None)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 10)
+        self.assertFalse(InventoryMovement.objects.filter(product=self.product).exists())

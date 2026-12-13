@@ -3,7 +3,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 import logging
 from django.db import transaction
-from products.models import Product
+from django.core.exceptions import ValidationError as DjangoValidationError
+from services.inventory_service import create_legacy_movement
 from rest_framework.exceptions import ValidationError
 from .models import InventoryMovement
 from .serializers import InventoryMovementSerializer
@@ -28,15 +29,17 @@ class InventoryMovementViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_create(self, serializer):
-        product = Product.objects.select_for_update().get(
-            pk=serializer.validated_data["product"].pk
-        )
         quantity = serializer.validated_data["quantity"]
         movement_type = serializer.validated_data["movement_type"]
-        new_stock = product.stock + (quantity if movement_type == "IN" else -quantity)
-        if quantity <= 0 or not 0 <= new_stock <= 2147483647:
-            raise ValidationError({"quantity": "Invalid quantity or insufficient stock."})
-        movement = serializer.save(user=self.request.user, product=product)
+        try:
+            movement = create_legacy_movement(
+                serializer.validated_data["product"].pk,
+                movement_type, quantity, self.request.user,
+                serializer.validated_data.get("note", ""),
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({"quantity": exc.messages})
+        serializer.instance = movement
 
         logger.info(
             f"Inventory movement created by {self.request.user} "
