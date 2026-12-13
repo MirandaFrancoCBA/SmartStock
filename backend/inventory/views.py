@@ -4,7 +4,7 @@ from rest_framework.response import Response
 import logging
 from django.db import transaction
 from django.core.exceptions import ValidationError as DjangoValidationError
-from services.inventory_service import lock_and_validate_stock_delta
+from services.inventory_service import create_legacy_movement
 from rest_framework.exceptions import ValidationError
 from .models import InventoryMovement
 from .serializers import InventoryMovementSerializer
@@ -32,13 +32,14 @@ class InventoryMovementViewSet(viewsets.ModelViewSet):
         quantity = serializer.validated_data["quantity"]
         movement_type = serializer.validated_data["movement_type"]
         try:
-            product, _ = lock_and_validate_stock_delta(
+            movement = create_legacy_movement(
                 serializer.validated_data["product"].pk,
-                quantity if movement_type == "IN" else -quantity,
+                movement_type, quantity, self.request.user,
+                serializer.validated_data.get("note", ""),
             )
         except DjangoValidationError as exc:
             raise ValidationError({"quantity": exc.messages})
-        movement = serializer.save(user=self.request.user, product=product)
+        serializer.instance = movement
 
         logger.info(
             f"Inventory movement created by {self.request.user} "
