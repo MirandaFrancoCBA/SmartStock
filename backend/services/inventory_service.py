@@ -105,3 +105,19 @@ def adjust_product_stock(product_id, amount, user, notes="Ajuste manual"):
         movement_type="IN" if amount > 0 else "OUT", notes=notes,
     )
     return product
+
+
+@transaction.atomic
+def create_legacy_movement(product_id, movement_type, quantity, user, note=""):
+    """Compatibility writer; the legacy signal applies stock exactly once."""
+    from inventory.models import InventoryMovement
+
+    if movement_type not in ("IN", "OUT") or type(quantity) is not int or quantity <= 0:
+        raise ValidationError("Movimiento o cantidad inválidos.")
+    product, _ = lock_and_validate_stock_delta(
+        product_id, quantity if movement_type == "IN" else -quantity
+    )
+    return InventoryMovement.objects.create(
+        product=product, movement_type=movement_type, quantity=quantity,
+        user=user, note=note,
+    )
